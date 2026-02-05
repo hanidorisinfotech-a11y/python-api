@@ -156,9 +156,36 @@ def analyze_stock():
         return jsonify(run_analysis())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+        
+@app.route("/analyze-stock-dynamic", methods=["GET"])
+def analyze_stock_dynamic():
+    company_name = request.args.get("companyName")
+
+    if not company_name:
+        return jsonify({
+            "error": "companyName required",
+            "example": "/analyze-stock-dynamic?companyName=dhavalDoris"
+        }), 400
+
+    # 🔹 DATABASE QUERY (example data)
+    fake_db = [
+        {"companyName": "dhavalDoris", "price": 1200, "signal": "BUY"},
+        {"companyName": "TCS", "price": 3800, "signal": "SELL"}
+    ]
+
+    company_data = next(
+        (c for c in fake_db if c["companyName"].lower() == company_name.lower()),
+        None
+    )
+
+    if not company_data:
+        return jsonify({"error": "Company not found"}), 404
+
+    return jsonify(company_data)
 
 # ==================================================
 # RUN SERVER
 # ==================================================
 if __name__ == "__main__":
+
     app.run(debug=True)
