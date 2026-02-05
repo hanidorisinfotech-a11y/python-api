@@ -120,15 +120,16 @@ def run_analysis(companyName):
     }
 
 # ==================================================
-# API ENDPOINT (FINAL DYNAMIC API)
+# DIRECT DYNAMIC API (FINAL)
 # ==================================================
 @app.route("/")
 def home():
     return {
-        "usage": "/analyze-stock/<companyName>"
+        "usage": "/<companyName>",
+        "example": "/dhavalDoris"
     }
 
-@app.route("/analyze-stock/<companyName>", methods=["GET"])
+@app.route("/<companyName>", methods=["GET"])
 def analyze_stock(companyName):
     try:
         return jsonify(run_analysis(companyName))
