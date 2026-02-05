@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, redirect
+from flask import Flask, jsonify
 import pandas as pd
 import requests
 import re
@@ -8,17 +8,18 @@ app = Flask(__name__)
 # ==================================================
 # CONFIG
 # ==================================================
-API_URL = "https://us-central1-rfid-stock-pro.cloudfunctions.net/cloudFunctionsApi/api/sell/dhavalDoris"
+BASE_API_URL = "https://us-central1-rfid-stock-pro.cloudfunctions.net/cloudFunctionsApi/api/sell"
 
 TRENDING_DAYS = 45
 LONG_TERM_DAYS = 365
 UPCOMING_DAYS = 90
 
 # ==================================================
-# LOAD DATA
+# LOAD DATA (DYNAMIC COMPANY)
 # ==================================================
-def load_data():
-    res = requests.get(API_URL, timeout=30)
+def load_data(companyName):
+    url = f"{BASE_API_URL}/{companyName}"
+    res = requests.get(url, timeout=30)
     res.raise_for_status()
     return res.json()
 
@@ -44,10 +45,10 @@ def extract_weight(product):
     return None
 
 # ==================================================
-# CORE LOGIC
+# CORE ANALYSIS LOGIC
 # ==================================================
-def run_analysis():
-    api_data = load_data()
+def run_analysis(companyName):
+    api_data = load_data(companyName)
     rows = []
 
     for order in api_data.get("data", []):
@@ -63,7 +64,7 @@ def run_analysis():
     df = pd.DataFrame(rows)
 
     if df.empty:
-        return {}
+        return {"message": "No data found for this company"}
 
     df["sale_date"] = pd.to_datetime(
         df["sale_date"],
@@ -94,12 +95,6 @@ def run_analysis():
 
     features["time_status"] = features["days_since_last_sale"].apply(time_status)
 
-    dead_skus = features.loc[features["time_status"] == "DEAD", "sku"].tolist()
-    trending_skus = features.loc[features["time_status"] == "TRENDING", "sku"].tolist()
-    upcoming_dead_skus = features.loc[
-        features["time_status"] == "UPCOMING_DEAD", "sku"
-    ].tolist()
-
     category_summary = features.groupby("category").agg(
         total_skus=("sku", "count"),
         dead_stock=("time_status", lambda x: (x == "DEAD").sum()),
@@ -109,72 +104,39 @@ def run_analysis():
 
     TOTAL_AVG_WEIGHT = features["avg_weight"].mean()
 
-    def weight_status(row):
-        if pd.isna(row["avg_weight"]):
-            return "UNKNOWN"
-        if row["avg_weight"] >= TOTAL_AVG_WEIGHT and row["days_since_last_sale"] > LONG_TERM_DAYS:
-            return "WEIGHT_DEAD"
-        if row["avg_weight"] < TOTAL_AVG_WEIGHT and row["days_since_last_sale"] <= TRENDING_DAYS:
-            return "WEIGHT_TRENDING"
-        return "NORMAL"
-
-    features["weight_status"] = features.apply(weight_status, axis=1)
-
-    heavy_dead_weight_skus = features.loc[
-        features["weight_status"] == "WEIGHT_DEAD", "sku"
-    ].tolist()
-
-    light_trending_weight_skus = features.loc[
-        features["weight_status"] == "WEIGHT_TRENDING", "sku"
-    ].tolist()
-
     return {
+        "company": companyName,
         "time_based_analysis": {
-            "dead_stock_skus": dead_skus,
-            "trending_stock_skus": trending_skus,
-            "upcoming_dead_stock_skus": upcoming_dead_skus
+            "dead_stock_skus": features.loc[features["time_status"] == "DEAD", "sku"].tolist(),
+            "trending_stock_skus": features.loc[features["time_status"] == "TRENDING", "sku"].tolist(),
+            "upcoming_dead_stock_skus": features.loc[
+                features["time_status"] == "UPCOMING_DEAD", "sku"
+            ].tolist()
         },
         "weight_based_analysis": {
-            "total_average_weight_gm": round(TOTAL_AVG_WEIGHT, 2) if pd.notna(TOTAL_AVG_WEIGHT) else None,
-            "heavy_dead_skus": heavy_dead_weight_skus,
-            "light_trending_skus": light_trending_weight_skus
+            "total_average_weight_gm": round(TOTAL_AVG_WEIGHT, 2) if pd.notna(TOTAL_AVG_WEIGHT) else None
         },
         "category_summary": category_summary.to_dict(orient="records")
     }
 
 # ==================================================
-# API ENDPOINT
+# API ENDPOINT (FINAL DYNAMIC API)
 # ==================================================
-@app.route("/", methods=["GET"])
+@app.route("/")
 def home():
-    return redirect("/analyze-stock", code=302)
-
-
-@app.route("/analyze-stock", methods=["GET"])
-def analyze_stock():
-    try:
-        return jsonify(run_analysis())
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-        
-@app.route("/api/sell/<companyName>", methods=["GET"])
-def sell_company(companyName):
-
-    data = db.get_data_by_company(companyName)
-
-    if not data:
-        return {"message": "Company not found"}, 404
-
     return {
-        "company": companyName,
-        "data": data
+        "usage": "/analyze-stock/<companyName>"
     }
 
+@app.route("/analyze-stock/<companyName>", methods=["GET"])
+def analyze_stock(companyName):
+    try:
+        return jsonify(run_analysis(companyName))
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 # ==================================================
 # RUN SERVER
 # ==================================================
 if __name__ == "__main__":
-
-    app.run(debug=True)
-
+    app.run()
