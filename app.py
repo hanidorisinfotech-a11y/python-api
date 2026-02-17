@@ -55,7 +55,7 @@ def run_analysis(companyName):
         sale_date = order.get("createdDate")
         for p in order.get("productsData", []):
             rows.append({
-                "sku": p.get("sku"),
+                "product_name": p.get("productName"),  # <-- changed from sku
                 "category": p.get("productCategory"),
                 "sale_date": sale_date,
                 "weight": extract_weight(p)
@@ -74,7 +74,7 @@ def run_analysis(companyName):
 
     TODAY = df["sale_date"].max()
 
-    features = df.groupby(["sku", "category"]).agg(
+    features = df.groupby(["product_name", "category"]).agg(  # <-- changed from sku
         last_sale=("sale_date", "max"),
         sales_count=("sale_date", "count"),
         avg_weight=("weight", "mean")
@@ -96,7 +96,7 @@ def run_analysis(companyName):
     features["time_status"] = features["days_since_last_sale"].apply(time_status)
 
     category_summary = features.groupby("category").agg(
-        total_skus=("sku", "count"),
+        total_products=("product_name", "count"),  # <-- changed from sku
         dead_stock=("time_status", lambda x: (x == "DEAD").sum()),
         trending_stock=("time_status", lambda x: (x == "TRENDING").sum()),
         upcoming_dead_stock=("time_status", lambda x: (x == "UPCOMING_DEAD").sum())
@@ -107,10 +107,10 @@ def run_analysis(companyName):
     return {
         "company": companyName,
         "time_based_analysis": {
-            "dead_stock_skus": features.loc[features["time_status"] == "DEAD", "sku"].tolist(),
-            "trending_stock_skus": features.loc[features["time_status"] == "TRENDING", "sku"].tolist(),
-            "upcoming_dead_stock_skus": features.loc[
-                features["time_status"] == "UPCOMING_DEAD", "sku"
+            "dead_stock_products": features.loc[features["time_status"] == "DEAD", "product_name"].tolist(),
+            "trending_stock_products": features.loc[features["time_status"] == "TRENDING", "product_name"].tolist(),
+            "upcoming_dead_stock_products": features.loc[
+                features["time_status"] == "UPCOMING_DEAD", "product_name"
             ].tolist()
         },
         "weight_based_analysis": {
