@@ -141,3 +141,4 @@ def analyze_stock(companyName):
 # ==================================================
 if __name__ == "__main__":
     app.run()
+
